@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Närvaro Falun</title>
+<style>
+:root{--ink:#1d2b2a;--bg:#eaf0ef;--card:#fff;--teal:#0f5c5a;--gold:#c58a1b;--red:#b3392f;--line:#cfdad8;--mut:#5d6f6d}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 system-ui,"Noto Sans Ethiopic","Nyala",sans-serif;background:var(--bg);color:var(--ink)}
+small{font-size:.8em;opacity:.8}
+h1{font-size:1.5rem;margin:0 0 .6rem}h2{font-size:1.1rem;margin:0 0 .5rem}
+.box{max-width:420px;margin:8vh auto;padding:1.4rem;background:var(--card);border-radius:10px;border:1px solid var(--line)}
+.wrap{max-width:720px;margin:0 auto;padding:12px}
+.bar{display:flex;justify-content:space-between;align-items:center;background:var(--teal);color:#fff;padding:10px 14px}
+.bar button{background:transparent;color:#fff;border-color:#fff8}
+.tabs,.tabs2{display:flex;gap:6px;margin-bottom:12px}
+.tabs2{overflow-x:auto;padding:10px 12px 0;background:var(--card);border-bottom:1px solid var(--line);margin:0}
+.tabs button,.tabs2 button{flex:1;white-space:nowrap;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 12px;font-weight:600;color:var(--mut)}
+.tabs button.on,.tabs2 button.on{border-color:var(--gold);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+input,select,button,.btn{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;color:inherit;margin:4px 0;width:100%}
+button,.btn{width:auto;cursor:pointer;text-decoration:none;display:inline-block}
+.box button.pri,.card button.pri,.btn.pri{background:var(--teal);color:#fff;border-color:var(--teal);width:100%;text-align:center}
+button:focus-visible,input:focus-visible,select:focus-visible,.btn:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+label{display:block;margin-top:8px;font-weight:600}
+.row,.row2{display:flex;align-items:center;gap:8px;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:8px}
+.row2 select{width:auto;max-width:150px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mut{color:var(--mut)}.note{background:#fff4d6;border:1px solid var(--gold);padding:8px 12px;border-radius:6px}
+.err{background:#fde8e5;border:1px solid var(--red)}
+.tag{display:block;color:var(--gold);font-weight:600}
+.mk{display:flex;gap:6px}
+.m{width:46px;height:46px;padding:0;font-size:1.25rem;font-weight:700;margin:0}
+.m.p.on{background:var(--teal);color:#fff}.m.a.on{background:var(--red);color:#fff}.m.n.on{background:var(--gold);color:#fff}
+.days{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.ck{display:flex;align-items:center;gap:4px;font-weight:400;margin:0;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.ck input{width:auto;margin:0}
+button,.btn{min-height:46px;touch-action:manipulation}
+input,select{font-size:16px;min-height:46px}
+</style></head>
+<body><div id="app"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-app-compat.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/firebase-firestore-compat.min.js"></script>
+<script>
+// ====== KLISTRA IN DIN apiKey FRÅN FIREBASE HÄR ======
+const CFG={apiKey:"AIzaSyBsd0LHeU2CKCqw1RGaXLuxk1HbU6hZPx8",authDomain:"falun-mezmuer-hxanat.firebaseapp.com",projectId:"falun-mezmuer-hxanat",storageBucket:"falun-mezmuer-hxanat.firebasestorage.app",messagingSenderId:"404269157555",appId:"1:404269157555:web:e1d251703e8cdcdf20b4c6"};
+// ====== INBYGGDA ADMINS (ändra här) ======
+const BUILTIN=[{name:"Selina Gebrehiwet",phone:"0736512835"},{name:"Dyakon Sami",phone:"0760743191"}],REASONS=["Sjuk","Bortrest","Familjeskäl","Fotbollsträning","Annat"],DAYS=["sön","mån","tis","ons","tors","fre","lör"],COLL=["groups","people","marks","reports","admins"];
+const REG=new URLSearchParams(location.search).has("reg");
+const $=s=>document.querySelector(s),esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ph=p=>{p=String(p||"").replace(/\D/g,"");if(p.startsWith("46"))p="0"+p.slice(2);return p};
+const wa=n=>{n=ph(n);return n.startsWith("0")?"46"+n.slice(1):n};
+const iso=d=>d.toLocaleDateString("sv-SE"),addD=n=>{const d=new Date();d.setDate(d.getDate()+n);return iso(d)};
+const fd=d=>new Date(d+"T12:00").toLocaleDateString("sv-SE",{weekday:"short",day:"numeric",month:"short"});
+const mine=(x,p)=>!!p&&(ph(x.phone)==p||ph(x.phone2)==p);
+const byName=(a,b)=>a.name.localeCompare(b.name,"sv");
+const store=(k,v)=>{try{v===undefined?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+let db,S={groups:[],people:[],marks:[],reports:[],admins:[],pw:""},U=load("nf_user"),tab="narvaro",gid="",dt="",msg="",ready=false,lt="p",lv="",kids=[""],done=false,wl="";
+const m=()=>{const t=msg;if(t)setTimeout(()=>msg="",4000);return t?`<p class="note">${esc(t)}</p>`:""};
+const fail=e=>{msg=e.code==="permission-denied"?"Databasen nekar åtkomst. Kolla Firestore → Rules.":"Fel: "+(e.code||e.message);ready=true;draw(1)};
+
+function start(){
+  if(CFG.apiKey.startsWith("KLISTRA")){$("#app").innerHTML='<div class="box err"><h1>apiKey saknas</h1><p>Öppna index.html och byt ut KLISTRA_IN_API_KEY mot din apiKey från Firebase (Project settings → Your apps).</p></div>';return}
+  firebase.initializeApp(CFG);db=firebase.firestore();
+  COLL.forEach(c=>db.collection(c).onSnapshot(s=>{S[c]=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;draw()},fail));
+  db.doc("settings/main").onSnapshot(s=>{S.pw=(s.exists&&s.data().password)||"";draw()},()=>{});
+  draw(1);
+}
+function draw(f){
+  const a=document.activeElement;if(!f&&a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))return;
+  try{$("#app").innerHTML=REG?(done?'<div class="box"><h1>Tack! <small>የቐንየለይ</small></h1><p>Barnen är registrerade.</p></div>':vReg()):!U?vLogin():!ready?'<div class="box">Laddar…</div>':U.role=="p"?vParent():vAdmin()}catch(e){$("#app").innerHTML='<div class="box err"><h1>Något gick fel</h1><p>'+esc(e.message)+'</p><button onclick="out()">Börja om</button></div>'}
+}
+const go=u=>{U=u;store("nf_user",u);msg="";tab="narvaro"};
+const out=()=>{U=null;store("nf_user");draw(1)};
+
+// ---------- Registrering (länk från admin) ----------
+function vReg(){return `<div class="box"><h1>Registrera barn <small>ምዝገባ</small></h1>
+<label>Barnets namn <small>ሽም ህጻን</small></label>${kids.map((k,i)=>`<input value="${esc(k)}" oninput="kids[${i}]=this.value">`).join("")}
+<button onclick="kids.push('');draw(1)">+ Lägg till barn</button>
+<label>Förälderns namn <small>ሽም ወላዲ</small></label><input id="rn" autocomplete="name"><label>Telefonnummer <small>ቁጽሪ ተሌፎን</small></label><input id="rp" inputmode="tel">
+<button class="pri" onclick="reg()">Skicka <small>ልኣኽ</small></button>${m()}</div>`}
+function reg(){const names=kids.map(k=>k.trim()).filter(Boolean),p=ph($("#rp").value);
+  if(!names.length||p.length<7){alert("Fyll i barnets namn och telefonnummer.");return}
+  Promise.all(names.map(n=>db.collection("people").add({name:n,parent:$("#rn").value.trim(),phone:p,group:"",created:Date.now()}))).then(()=>{done=true;draw(1)}).catch(fail)}
+
+// ---------- Inloggning ----------
+function vLogin(){return `<div class="box"><h1>Närvaro Falun</h1><p class="mut">Välkommen! Logga in för att se närvaro och anmäla frånvaro.</p>
+<div class="tabs"><button type="button" class="${lt=="p"?"on":""}" onclick="lt='p';draw(1)">Telefon</button><button type="button" class="${lt=="a"?"on":""}" onclick="lt='a';draw(1)">Admin</button></div>
+<form onsubmit="login();return false">${lt=="p"?'<label>Telefonnummer <small>ቁጽሪ ተሌፎን</small></label><input id="lg" inputmode="tel" autocomplete="tel" value="'+esc(lv)+'" placeholder="07x xxx xx xx">':'<label>Telefonnummer eller lösenord</label><input id="lg" autocomplete="off" value="'+esc(lv)+'" placeholder="07x xxx xx xx">'}<button class="pri" type="submit">Logga in <small>እተው</small></button></form>${m()}</div>`}
+function login(){const v=$("#lg").value.trim(),p=ph(v);lv=v;
+  const b=p&&BUILTIN.find(x=>ph(x.phone)==p),a=b||(p&&S.admins.find(x=>ph(x.phone)==p)),par=p&&S.people.some(x=>mine(x,p));
+  const asAdmin=()=>go(b?{role:"a",sup:1,name:b.name}:{role:"a",phone:p,name:a.name});
+  if(lt=="p"){if(par)go({role:"p",phone:p});else if(a)asAdmin();else msg=ready?"Numret finns inte. Be en admin om registreringslänken.":"Databasen svarar inte än. Vänta en stund och försök igen."}
+  else if(a)asAdmin();
+  else if(v&&S.pw&&v==S.pw)go({role:"a",sup:1,name:"Admin"});
+  else msg="Numret eller lösenordet stämmer inte. Kontrollera och försök igen.";
+  draw(1)}
+
+// ---------- Datum ----------
+function occ(g,a,b){const r=[],s=g.start&&g.start>a?g.start:a,e=g.end&&g.end<b?g.end:b;if(!(g.days||[]).length)return r;
+  for(let d=new Date(s+"T12:00");iso(d)<=e;d.setDate(d.getDate()+1))if(g.days.includes(d.getDay()))r.push(iso(d));return r}
+
+// ---------- Förälder ----------
+function vParent(){const fam=S.people.filter(x=>mine(x,U.phone)),today=iso(new Date());
+  return `<div class="bar"><b>Närvaro Falun</b><button onclick="out()">Logga ut</button></div><div class="wrap">${m()}${wl?`<a class="btn pri" href="${wl}" target="_blank">Skicka även i WhatsApp</a>`:""}`+fam.map(c=>{
+    const g=S.groups.find(x=>x.id==c.group),ds=g?occ(g,today,addD(70)).slice(0,10):[],rs=S.reports.filter(r=>r.pid==c.id&&r.date>=today).sort((a,b)=>a.date<b.date?-1:1);
+    return `<div class="card"><h2>${esc(c.name)}</h2><p class="mut">${g?esc(g.name):"Inte placerad i en grupp än."}</p>
+${ds.length?`<label>Anmäl frånvaro <small>ዘይምምጻእ</small></label><select id="d${c.id}">${ds.map(d=>`<option value="${d}">${fd(d)}</option>`).join("")}</select><select id="r${c.id}">${REASONS.map(r=>`<option>${r}</option>`).join("")}</select><button class="pri" onclick="rep('${c.id}')">Skicka anmälan <small>ልኣኽ</small></button>`:""}
+${rs.map(r=>`<div class="row"><span>${fd(r.date)} – ${esc(r.reason)}</span><button onclick="del('reports','${r.id}')">Ta bort</button></div>`).join("")}</div>`}).join("")+"</div>"}
+function rep(pid){const c=S.people.find(p=>p.id==pid),g=S.groups.find(x=>x.id==c.group),date=$("#d"+pid).value,reason=$("#r"+pid).value;
+  db.collection("reports").doc(pid+"_"+date).set({pid,date,reason,created:Date.now()}).then(()=>{
+    wl=g&&g.wa?`https://wa.me/${wa(g.wa)}?text=${encodeURIComponent(`Hej! ${c.name} kommer inte ${fd(date)}. Orsak: ${reason}.`)}`:"";msg="Anmälan är skickad ✓";draw(1)}).catch(fail)}
+
+// ---------- Admin ----------
+const adm=()=>S.admins.find(a=>ph(a.phone)==U.phone);
+const myG=()=>U.sup?S.groups:S.groups.filter(g=>((adm()||{}).groups||[]).includes(g.id));
+function vAdmin(){const t=[["narvaro","Närvaro"],["personer","Barn"],["anm","Anmälningar"]].concat(U.sup?[["grupper","Grupper"],["admins","Admins"],["inst","Inställningar"]]:[]);
+  return `<div class="bar"><b>Närvaro Falun</b><span><small>${esc(U.name)}</small> <button onclick="out()">Logga ut</button></span></div><div class="tabs2">${t.map(x=>`<button class="${tab==x[0]?"on":""}" onclick="tab='${x[0]}';draw(1)">${x[1]}</button>`).join("")}</div><div class="wrap">${m()}${({narvaro:vN,personer:vP,anm:vA,grupper:vG,admins:vAd,inst:vI}[tab]||vN)()}</div>`}
+function vN(){const gs=myG();if(!gs.length)return `<p class="mut">Inga grupper ännu.${U.sup?" Skapa en under Grupper.":""}</p>`;
+  if(!gs.find(g=>g.id==gid))gid=gs[0].id;const g=gs.find(x=>x.id==gid),ds=occ(g,addD(-35),addD(21));
+  if(!ds.includes(dt))dt=ds.filter(d=>d<=iso(new Date())).pop()||ds[0]||"";
+  const ks=S.people.filter(p=>p.group==gid).sort(byName),mk={},rp={};
+  S.marks.filter(x=>x.gid==gid&&x.date==dt).forEach(x=>mk[x.pid]=x.s);S.reports.filter(x=>x.date==dt).forEach(x=>rp[x.pid]=x.reason);
+  const c=s=>ks.filter(k=>mk[k.id]==s).length;
+  return `<div class="two"><select onchange="gid=this.value;draw(1)">${gs.map(x=>`<option value="${x.id}" ${x.id==gid?"selected":""}>${esc(x.name)}</option>`).join("")}</select><select onchange="dt=this.value;draw(1)">${ds.map(d=>`<option value="${d}" ${d==dt?"selected":""}>${fd(d)}</option>`).join("")}</select></div>
+<p class="mut">✓ närvaro ${c("p")} – ✗ frånvaro ${c("a")} – A anmäld ${c("n")} – av ${ks.length}</p>
+${ks.map(k=>`<div class="row"><span>${esc(k.name)}${rp[k.id]?`<small class="tag">Anmäld: ${esc(rp[k.id])}</small>`:""}</span><span class="mk">${[["p","✓"],["a","✗"],["n","A"]].map(([s,t])=>`<button class="m ${s} ${mk[k.id]==s?"on":""}" onclick="mark('${k.id}','${s}')">${t}</button>`).join("")}</span></div>`).join("")||'<p class="mut">Inga barn i gruppen. Placera barn under Personer.</p>'}`}
+function mark(pid,s){const id=`${gid}_${dt}_${pid}`,cur=S.marks.find(x=>x.id==id),r=db.collection("marks").doc(id);
+  (cur&&cur.s==s?r.delete():r.set({gid,date:dt,pid,s})).catch(fail)}
+function vP(){const gs=myG(),ids=gs.map(g=>g.id),L=S.people.filter(p=>U.sup||!p.group||ids.includes(p.group)).sort(byName);
+  const opt=v=>'<option value="">Ingen grupp</option>'+gs.map(g=>`<option value="${g.id}" ${g.id==v?"selected":""}>${esc(g.name)}</option>`).join("");
+  return `<div class="card"><h2>Lägg till barn</h2><input id="nn" placeholder="Barnets namn"><input id="nf" placeholder="Förälderns namn"><input id="np" placeholder="Förälderns telefon" inputmode="tel"><select id="ng">${opt("")}</select><button class="pri" onclick="addP()">Lägg till</button></div>
+${L.map(p=>`<div class="row2"><div><b>${esc(p.name)}</b><br><small class="mut">${p.parent?esc(p.parent)+" – ":""}${esc(p.phone)}</small></div><select onchange="upd('people','${p.id}',{group:this.value})">${opt(p.group)}</select><a class="btn" href="https://wa.me/${wa(p.phone)}" target="_blank">WhatsApp</a><button onclick="del('people','${p.id}')">✕</button></div>`).join("")}`}
+function addP(){const n=$("#nn").value.trim(),p=ph($("#np").value);if(!n||p.length<7){alert("Fyll i namn och telefonnummer.");return}
+  db.collection("people").add({name:n,parent:$("#nf").value.trim(),phone:p,group:$("#ng").value,created:Date.now()}).then(()=>draw(1)).catch(fail)}
+function vA(){const ids=myG().map(g=>g.id),pp={};S.people.forEach(p=>pp[p.id]=p);
+  const L=S.reports.filter(r=>pp[r.pid]&&(U.sup||ids.includes(pp[r.pid].group))&&r.date>=addD(-7)).sort((a,b)=>a.date<b.date?-1:1);
+  return L.map(r=>`<div class="row"><span><b>${esc(pp[r.pid].name)}</b><br><small class="mut">${fd(r.date)} – ${esc(r.reason)}</small></span><button onclick="del('reports','${r.id}')">✕</button></div>`).join("")||'<p class="mut">Inga anmälningar.</p>'}
+function vG(){return `<div class="card"><h2>Ny grupp</h2><input id="gn" placeholder="Gruppens namn"><button class="pri" onclick="addG()">Skapa grupp</button></div>`+S.groups.map(g=>`<div class="card"><input value="${esc(g.name)}" onchange="upd('groups','${g.id}',{name:this.value})">
+<div class="days">${[6,0,1,2,3,4,5].map(d=>`<label class="ck"><input type="checkbox" ${(g.days||[]).includes(d)?"checked":""} onchange="tgl('${g.id}',${d})">${DAYS[d]}</label>`).join("")}</div>
+<div class="two"><label>Start<input type="date" value="${g.start||""}" onchange="upd('groups','${g.id}',{start:this.value})"></label><label>Slut<input type="date" value="${g.end||""}" onchange="upd('groups','${g.id}',{end:this.value})"></label></div>
+<input value="${esc(g.wa||"")}" placeholder="WhatsApp-nummer för anmälningar" onchange="upd('groups','${g.id}',{wa:this.value})"><button onclick="del('groups','${g.id}')">Ta bort grupp</button></div>`).join("")}
+function addG(){const n=$("#gn").value.trim();if(!n){alert("Skriv ett gruppnamn.");return}
+  db.collection("groups").add({name:n,days:[6,0],start:iso(new Date()),end:"2027-12-31",wa:""}).then(()=>draw(1)).catch(fail)}
+function tgl(id,d){const g=S.groups.find(x=>x.id==id),s=new Set(g.days||[]);s.has(d)?s.delete(d):s.add(d);upd("groups",id,{days:[...s]})}
+function vAd(){return `<div class="card"><h2>Ny admin</h2><input id="an" placeholder="Namn"><input id="ap" placeholder="Telefon" inputmode="tel"><div class="days">${S.groups.map(g=>`<label class="ck"><input type="checkbox" class="ag" value="${g.id}">${esc(g.name)}</label>`).join("")}</div><button class="pri" onclick="addA()">Lägg till admin</button></div>
+${BUILTIN.map(b=>`<div class="row"><span><b>${esc(b.name)}</b><br><small class="mut">${esc(b.phone)} – huvudadmin, ser alla grupper</small></span></div>`).join("")}`+S.admins.map(a=>`<div class="row"><span><b>${esc(a.name)}</b><br><small class="mut">${esc(a.phone)} – ${(a.groups||[]).map(id=>esc((S.groups.find(g=>g.id==id)||{}).name||"")).join(", ")||"inga grupper"}</small></span><button onclick="del('admins','${a.id}')">✕</button></div>`).join("")}
+function addA(){const n=$("#an").value.trim(),p=ph($("#ap").value);if(!n||p.length<7){alert("Fyll i namn och telefon.");return}
+  db.collection("admins").add({name:n,phone:p,groups:[...document.querySelectorAll(".ag:checked")].map(x=>x.value)}).then(()=>draw(1)).catch(fail)}
+function vI(){const link=location.origin+location.pathname+"?reg=1";return `<div class="card"><h2>Registrering för föräldrar</h2><p class="mut">Skicka den här länken till föräldrarna. De fyller i barnens namn och sitt telefonnummer, och därefter placerar du barnen i rätt grupp under Barn.</p><input readonly value="${link}" onclick="this.select()"><button class="pri" onclick="navigator.clipboard&&navigator.clipboard.writeText('${link}');msg='Länken är kopierad ✓';draw(1)">Kopiera länk</button></div>
+<div class="card"><h2>Lösenord för admin</h2><p class="mut">Valfritt. Med ett lösenord kan en admin logga in utan telefonnummer. Dela det bara med dem du litar på.</p><input id="pw" type="password" placeholder="Nytt lösenord (minst 4 tecken)"><button onclick="setPw()">Spara lösenord</button></div>
+<div class="card"><h2>Importera barn</h2><p class="mut">Välj filen <b>barn-att-importera.json</b>. Barn som redan finns läggs inte till igen.</p><input type="file" accept=".json" onchange="imp(this.files[0])"></div>
+<div class="card"><h2>Säkerhetskopia</h2><p class="mut">Spara all information i appen som en fil på din enhet.</p><button onclick="exp()">Ladda ner säkerhetskopia</button></div>
+<div class="card"><h2>Om appen</h2><p class="mut">Admins: ${BUILTIN.map(b=>esc(b.name)).join(" och ")}.<br>${S.people.length} barn – ${S.groups.length} grupper</p></div>`}
+function setPw(){const v=$("#pw").value.trim();if(v.length<4){alert("Minst 4 tecken.");return}
+  db.doc("settings/main").set({password:v},{merge:true}).then(()=>{msg="Lösenordet är sparat";draw(1)}).catch(fail)}
+function exp(){const o={};COLL.forEach(c=>o[c]=S[c]);const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:"application/json"}));a.download="narvaro-falun-"+iso(new Date())+".json";a.click()}
+async function imp(f){if(!f)return;try{const j=JSON.parse(await f.text());
+  for(const c of COLL){const L=(j[c]||[]).filter(x=>c!="people"||!S.people.some(q=>q.name==x.name&&ph(q.phone)==ph(x.phone)));for(let i=0;i<L.length;i+=400){const b=db.batch();L.slice(i,i+400).forEach(({id,...d})=>b.set(id?db.collection(c).doc(id):db.collection(c).doc(),d));await b.commit()}}msg="Importen är klar ✓"}catch(e){msg="Import misslyckades: "+e.message}draw(1)}
+const upd=(c,id,o)=>db.collection(c).doc(id).update(o).catch(fail);
+const del=(c,id)=>{if(confirm("Ta bort?"))db.collection(c).doc(id).delete().catch(fail)};
+start();
+</script></body></html>
